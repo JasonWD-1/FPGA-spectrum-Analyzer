@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.pyc
+
+# Third-party binaries and raw captures
+*.dll
+*.exe
+*.bin
+*.npz
