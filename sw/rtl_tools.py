@@ -1,20 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-def sample_rtl(num_samples=1024, sample_rate=2.4e6, center_freq=100e6):
-    from rtlsdr import RtlSdr          # imported here so scripts work without a dongle
-    sdr = RtlSdr()
-    try:
-        sdr.sample_rate = sample_rate
-        sdr.center_freq = center_freq
-        sdr.gain = 'auto'
-        sdr.read_samples(4096)          # throw away: tuner/AGC settling
-        samples = sdr.read_samples(num_samples)
-    finally:
-        sdr.close()                     # always release the dongle
-    return samples
-
-
 def compute_spectrum(signal, sample_rate, fft_size=1024):
     block    = signal[:fft_size]
     spectrum = np.fft.fftshift(np.fft.fft(block))
