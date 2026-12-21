@@ -17,7 +17,7 @@ def make_test_signal(time_axis):
     complex_tone = .5*np.exp(1j * 2 * np.pi * COMPLEX_TONE_FREQ * time_axis)
     rng = np.random.default_rng(0)
     noise = 0.01 * (rng.normal(size=len(time_axis)) + 1j * rng.normal(size=len(time_axis)))
-    return tone_230khz + tone_14khz + tone_70khz + complex_tone+noise
+    return tone_230khz + tone_14khz + tone_70khz + complex_tone+ tone_offbin+noise
 
 def main():
     t = np.arange(NUM_SAMPLES) / SAMPLE_RATE      # time axis in seconds
