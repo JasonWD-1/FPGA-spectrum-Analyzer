@@ -7,3 +7,7 @@ __pycache__/
 *.exe
 *.bin
 *.npz
+
+# Journal draft: remove these two lines when it is ready to publish
+docs/development_journal.md
+docs/images/

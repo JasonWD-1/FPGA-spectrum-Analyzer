@@ -5,7 +5,7 @@ def compute_spectrum(signal, sample_rate, fft_size=1024):
     block    = signal[:fft_size]
     spectrum = np.fft.fftshift(np.fft.fft(block))
     freqs    = np.fft.fftshift(np.fft.fftfreq(fft_size, 1 / sample_rate))
-    mag_db   = 20 * np.log10(np.abs(spectrum) + 1e-12)
+    mag_db   = 20 * np.log10(np.abs(spectrum)/len(block) + 1e-12)
     return spectrum, freqs, mag_db
 
 
