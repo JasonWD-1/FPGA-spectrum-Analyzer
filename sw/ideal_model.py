@@ -1,71 +1,88 @@
-from rtl_tools import plot_block, compute_spectrum
-import numpy as np 
 from pathlib import Path
-from pynput import keyboard
+import numpy as np
 import matplotlib.pyplot as plt
 
-
 FFT_SIZE = 1024
-
-
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "model" / "data"
 captures = sorted(DATA_DIR.glob("*.npz"))
 
-print('Select the file you would like to see the spectrum for ')
+if not captures:
+    raise SystemExit(f"No .npz captures in {DATA_DIR}. Run sw/capture.py first.")
+
+# choose a capture
+print("Select the file you would like to see the spectrum for")
 for i, capture in enumerate(captures):
-    print( f"#{i} {capture.name}") 
+    print(f"#{i} {capture.name}")
+choice = input("Enter a number: ").strip()
+if not choice.isdigit() or int(choice) >= len(captures):
+    raise SystemExit(f"Error: enter a number from 0 to {len(captures) - 1}")
 
-choice = input("Enter a number: ")
-print(f"You typed: {choice!r}")
+with np.load(captures[int(choice)]) as data:
+    sample_rate = float(data["sample_rate"])
+    center_freq = float(data["center_freq"])
+    samples = data["samples"]
 
-selected_capture = np.load(captures[int(choice)])
-SAMPLE_RATE = float(selected_capture["sample_rate"])
-CENTER_FREQ = float(selected_capture["center_freq"])
-GAIN = float(selected_capture["gain"])
-samples = selected_capture["samples"]
+# frame the samples: one row per frame
+num_frames = len(samples) // FFT_SIZE
+frames = samples[: num_frames * FFT_SIZE].reshape(num_frames, FFT_SIZE)
 
-window=np.hanning(FFT_SIZE)
-time_axis = np.arange(FFT_SIZE) / SAMPLE_RATE
-frame_count=0
-total_windowed_frame=0
-total_spectrum=0
-for n in range(0,len(selected_capture["samples"])-FFT_SIZE+1,FFT_SIZE):
-    frame_count=frame_count+1
-    frame = samples[n : n+FFT_SIZE]
-    windowed_frame=frame*window
-    total_windowed_frame=total_windowed_frame+windowed_frame
-    frame_spectrum, freqs, _ = compute_spectrum(windowed_frame, SAMPLE_RATE, FFT_SIZE)    
-    total_spectrum = total_spectrum+(np.abs(frame_spectrum)**2) 
+# window, FFT each frame, shift so frequency runs low -> high
+window = np.hanning(FFT_SIZE)
+spectra = np.fft.fftshift(np.fft.fft(frames * window, axis=1), axes=1)
 
+# power per frame, then average over frames; dB is taken last
+power = np.abs(spectra) ** 2                       # (num_frames, FFT_SIZE)
+scale = np.sum(window) ** 2                        # window normalization (power)
+waterfall_db = 10 * np.log10(power / scale + 1e-12)
+averaged_db = 10 * np.log10(power.mean(axis=0) / scale + 1e-12)
 
-averaged_windowed_frame = total_windowed_frame/frame_count
-averaged_spectrum = total_spectrum/frame_count
-averaged_magnititude_dec = (20*np.log10(np.abs(averaged_spectrum)/np.sum(window)**2+1e-12))
+# frequency axis: RF frequency = center + baseband offset
+offsets_hz = np.fft.fftshift(np.fft.fftfreq(FFT_SIZE, 1 / sample_rate))
+freqs_mhz = (offsets_hz + center_freq) / 1e6
+time_axis_s = np.arange(FFT_SIZE) / sample_rate
+total_ms = num_frames * FFT_SIZE / sample_rate * 1e3
 
-#plot samples and spectrum 
-fig, (ax_time, ax_freq) = plt.subplots(2, 1, figsize=(10, 8))
+print(f"{num_frames} frames of {FFT_SIZE} samples, fs = {sample_rate:.0f} Hz, fc = {center_freq:.0f} Hz")
 
-ax_time.plot(time_axis, averaged_windowed_frame.real, 'r', label='I (real)')
-ax_time.plot(time_axis, averaged_windowed_frame.imag, 'b', label='Q (imag)')
-ax_time.set_xlabel('Time (s)')
+# figure 1: the golden model (raw block, averaged spectrum, waterfall)
+fig = plt.figure(figsize=(10, 11), constrained_layout=True)
+grid = fig.add_gridspec(3, 2, width_ratios=[40, 1])      # narrow right column holds the colorbar
+ax_time = fig.add_subplot(grid[0, 0])
+ax_freq = fig.add_subplot(grid[1, 0])
+ax_wf = fig.add_subplot(grid[2, 0], sharex=ax_freq)       # waterfall shares the spectrum's frequency axis
+ax_cbar = fig.add_subplot(grid[2, 1])
+
+ax_time.plot(time_axis_s * 1e6, frames[0].real, 'r', label='I (real)')
+ax_time.plot(time_axis_s * 1e6, frames[0].imag, 'b', label='Q (imag)')
+ax_time.set_xlabel('Time (µs)')
 ax_time.set_ylabel('Amplitude')
-ax_time.set_title('Before FFT: one block')
+ax_time.set_title('Before FFT: first frame')
 ax_time.legend()
 
-ax_freq.plot((freqs + CENTER_FREQ) / 1e6, averaged_magnititude_dec)
-ax_freq.set_xlabel('Frequency (MHz)')
-ax_freq.set_ylabel('Magnitude (dB)')
-ax_freq.set_title('After FFT')
+ax_freq.plot(freqs_mhz, averaged_db)
+ax_freq.set_xlim(freqs_mhz[0], freqs_mhz[-1])
+ax_freq.set_ylabel('Power (dBFS)')
+ax_freq.set_title(f'Averaged spectrum ({num_frames} frames, Hann window)')
 ax_freq.grid(True)
-plot_block(samples,SAMPLE_RATE,len(samples),CENTER_FREQ)
+ax_freq.tick_params(labelbottom=False)                    # frequency labels live on the waterfall below
+
+floor = np.median(averaged_db)                     # color range follows the noise floor
+im = ax_wf.imshow(waterfall_db, aspect='auto', cmap='viridis',extent=[freqs_mhz[0], freqs_mhz[-1], total_ms, 0],vmin=floor - 5, vmax=floor + 25)
+ax_wf.set_xlabel('Frequency (MHz)')
+ax_wf.set_ylabel('Time (ms)')
+ax_wf.set_title('Waterfall')
+fig.colorbar(im, cax=ax_cbar, label='Power (dBFS)')
+
+# figure 2: for comparison, one FFT of the whole capture (no window, no averaging)
+big = np.fft.fftshift(np.fft.fft(samples))
+big_db = 20 * np.log10(np.abs(big) / len(samples) + 1e-12)
+big_freqs_mhz = (np.fft.fftshift(np.fft.fftfreq(len(samples), 1 / sample_rate)) + center_freq) / 1e6
+fig2, ax_big = plt.subplots(figsize=(10, 4))
+ax_big.plot(big_freqs_mhz, big_db)
+ax_big.set_xlabel('Frequency (MHz)')
+ax_big.set_ylabel('Power (dBFS)')
+ax_big.set_title(f'One FFT of the whole capture ({len(samples)} samples, no window, no averaging)')
+ax_big.grid(True)
+fig2.tight_layout()
 plt.show()
-
-
-# right now this plots the whole sample, it dosnt average the frames so the 
-# signal is unclear. What kind of averaging? 
-# Also does not window the samples,
-# should add a window  in 'ideal model' so 
-# we can see the seperate steps when implimented on the fpga
-# - Keep N (1024) 'frame size' as a variable; the ideal model and the FPGA must use the same N,
-#   window and scaling.36
