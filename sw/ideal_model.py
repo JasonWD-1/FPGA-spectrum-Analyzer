@@ -28,7 +28,7 @@ num_frames = len(samples) // FFT_SIZE
 frames = samples[: num_frames * FFT_SIZE].reshape(num_frames, FFT_SIZE)
 
 # window, FFT each frame, shift so frequency runs low -> high
-window = np.hanning(FFT_SIZE)
+window = np.blackman(FFT_SIZE)
 spectra = np.fft.fftshift(np.fft.fft(frames * window, axis=1), axes=1)
 
 # power per frame, then average over frames; dB is taken last
@@ -63,7 +63,7 @@ ax_time.legend()
 ax_freq.plot(freqs_mhz, averaged_db)
 ax_freq.set_xlim(freqs_mhz[0], freqs_mhz[-1])
 ax_freq.set_ylabel('Power (dBFS)')
-ax_freq.set_title(f'Averaged spectrum ({num_frames} frames, Hann window)')
+ax_freq.set_title(f'Averaged spectrum ({num_frames} frames, Blackman window)')
 ax_freq.grid(True)
 ax_freq.tick_params(labelbottom=False)                    # frequency labels live on the waterfall below
 
