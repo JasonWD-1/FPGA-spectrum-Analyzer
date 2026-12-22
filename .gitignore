@@ -8,7 +8,7 @@ __pycache__/
 *.bin
 *.npz
 
-# Drafts: remove these lines when ready to publish
+# Kept locally only
 docs/development_journal.md
-docs/images/
-docs/wu/
+docs/images/averaging-comparison.png
+docs/images/FFT_Synthetic_no_averaging.png

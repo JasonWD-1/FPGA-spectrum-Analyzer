@@ -33,6 +33,8 @@ At 2.4 MSPS, a 1024-point FFT covers 2.4 MHz with bins about 2.34 kHz wide. The 
 
 Today this whole chain runs in Python. The model saves the output of every stage, so each FPGA block can be checked against it as it gets built.
 
+The [Python model write-up](docs/wu/checkpoint1_writeup.md) covers the parameters, the math, and the sources of error.
+
 ## Running the model
 
 Install the Python dependencies:
@@ -78,10 +80,10 @@ It is the same code as the standalone [live-spectrum](https://github.com/JasonWD
 ## Roadmap
 
 1. Fixed-point model
-2. First RTL blocks: window multiplier, power, averaging
-3. FFT block, simulated and checked against the model
-4. Display path: dB conversion, waterfall buffer, HDMI output
-5. System integration: streaming RTL-SDR samples to the FPGA
+2. First RTL blocks
+3. Vivado and the FFT
+4. Display path
+5. System integration
 
 ## License
 
