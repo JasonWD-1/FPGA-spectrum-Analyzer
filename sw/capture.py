@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from rtlsdr import RtlSdr
 
-NUM_SAMPLES = 1024 * 32  #32 frames
+NUM_SAMPLES = 1024 * 64  #64gti status frames
 SAMPLE_RATE = 2.4e6
 CENTER_FREQ = 106.5e6
 GAIN = 30
