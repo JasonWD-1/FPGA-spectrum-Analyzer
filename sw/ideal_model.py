@@ -27,15 +27,17 @@ with np.load(captures[int(choice)]) as data:
 num_frames = len(samples) // FFT_SIZE
 frames = samples[: num_frames * FFT_SIZE].reshape(num_frames, FFT_SIZE)
 
-# window, FFT each frame, shift so frequency runs low -> high
+# window and FFT each frame; bins stay in natural order (0 to N-1) to match the FPGA
 window = np.blackman(FFT_SIZE)
-spectra = np.fft.fftshift(np.fft.fft(frames * window, axis=1), axes=1)
+windowed_samples = window * frames
+spectra = np.fft.fft(windowed_samples, axis=1)
 
 # power per frame, then average over frames; dB is taken last
 power = np.abs(spectra) ** 2                       # (num_frames, FFT_SIZE)
+averaged_power = power.mean(axis=0)                # (FFT_SIZE,)
 scale = np.sum(window) ** 2                        # window normalization (power)
 waterfall_db = 10 * np.log10(power / scale + 1e-12)
-averaged_db = 10 * np.log10(power.mean(axis=0) / scale + 1e-12)
+averaged_db = 10 * np.log10(averaged_power / scale + 1e-12)
 
 # frequency axis: RF frequency = center + baseband offset
 offsets_hz = np.fft.fftshift(np.fft.fftfreq(FFT_SIZE, 1 / sample_rate))
@@ -44,6 +46,19 @@ time_axis_s = np.arange(FFT_SIZE) / sample_rate
 total_ms = num_frames * FFT_SIZE / sample_rate * 1e3
 
 print(f"{num_frames} frames of {FFT_SIZE} samples, fs = {sample_rate:.0f} Hz, fc = {center_freq:.0f} Hz")
+
+# save every stage so each FPGA block can be checked on its own
+SAVE_DIR = Path(__file__).resolve().parent.parent / "model" / "ideal_output"
+SAVE_DIR.mkdir(parents=True, exist_ok=True)   # create the folder if missing
+filename = SAVE_DIR / f"{captures[int(choice)].stem}_ideal_model_output.npz"
+
+np.savez(filename, frames=frames, window=window, windowed_samples=windowed_samples,spectra=spectra, power=power, averaged_power=averaged_power,averaged_db=averaged_db, sample_rate=sample_rate, center_freq=center_freq)
+print(f"saved model output to {filename}")
+
+# for display only: reorder bins so frequency runs low -> high
+waterfall_db = np.fft.fftshift(waterfall_db, axes=1)   # shift frequency, not time
+averaged_db = np.fft.fftshift(averaged_db)
+
 
 # figure 1: the golden model (raw block, averaged spectrum, waterfall)
 fig = plt.figure(figsize=(10, 11), constrained_layout=True)
